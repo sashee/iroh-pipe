@@ -1,0 +1,47 @@
+[package]
+name = "iroh-pipe"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Expose a local TCP service or unix socket over an iroh endpoint; wire-compatible with dumbpipe"
+
+[dependencies]
+# Exact: create_dialer_endpoint (src/lib.rs) hand-copies the n0 preset's lookup list, so a
+# bump has to be an edit here, made with that copy re-diffed against the new preset.
+iroh = { version = "=1.5.0", default-features = false, features = ["tls-ring", "platform-verifier"] }
+iroh-tickets = "1.0.0"
+n0-error = "1.0.0"
+noq = "1.0.0"
+tokio = { version = "1.34", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "signal"] }
+tokio-util = "0.7"
+
+[lib]
+name = "iroh_pipe"
+path = "src/lib.rs"
+
+[[bin]]
+name = "iroh-pipe-listen-tcp"
+path = "src/bin/iroh-pipe-listen-tcp.rs"
+
+[[bin]]
+name = "iroh-pipe-connect"
+path = "src/bin/iroh-pipe-connect.rs"
+
+[[bin]]
+name = "iroh-pipe-generate-secret"
+path = "src/bin/iroh-pipe-generate-secret.rs"
+
+[[bin]]
+name = "iroh-pipe-ticket"
+path = "src/bin/iroh-pipe-ticket.rs"
+
+[[bin]]
+name = "iroh-pipe-listen-unix"
+path = "src/bin/iroh-pipe-listen-unix.rs"
+
+[[bin]]
+name = "iroh-pipe-connect-unix"
+path = "src/bin/iroh-pipe-connect-unix.rs"
+
+[dev-dependencies]
+tempfile = "3.27.0"
