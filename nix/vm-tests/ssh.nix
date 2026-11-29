@@ -12,6 +12,7 @@ let
 in
 pkgs.testers.runNixOSTest {
   name = "iroh-pipe-ssh";
+  imports = [ (import ./common.nix { inherit pkgs; }) ];
   nodes = n0.nodes // {
     server = {
       imports = [ n0.peer ];
@@ -47,9 +48,7 @@ pkgs.testers.runNixOSTest {
     + ''
       import time
 
-      start_n0()
-      server.start()
-      client.start()
+      boot()
       server.wait_for_unit("sshd.service")
       server.wait_for_unit("iroh-pipe-listen-tcp.service")
       client.wait_for_unit("multi-user.target")
@@ -65,7 +64,8 @@ pkgs.testers.runNixOSTest {
       )
 
 
-      def wait_for(predicate, what, timeout=120):
+      # Timeouts sized for emulated (TCG) runs, where everything is ~8x slower.
+      def wait_for(predicate, what, timeout=300):
           deadline = time.monotonic() + timeout
           while not predicate():
               assert time.monotonic() < deadline, f"timed out waiting for {what}"
@@ -86,7 +86,7 @@ pkgs.testers.runNixOSTest {
           wait_for(lambda: packets_published() >= 1, "the listener's record")
 
       with subtest("ssh through the tunnel with the id-only ticket"):
-          hostname = client.wait_until_succeeds(f"{SSH} hostname", timeout=120).strip()
+          hostname = client.wait_until_succeeds(f"{SSH} hostname", timeout=300).strip()
           assert hostname == "server", hostname
 
       with subtest("bulk data crosses intact in both directions"):
@@ -130,7 +130,7 @@ pkgs.testers.runNixOSTest {
       with subtest("a listener restart keeps its identity"):
           server.systemctl("restart iroh-pipe-listen-tcp.service")
           server.wait_for_unit("iroh-pipe-listen-tcp.service")
-          hostname = client.wait_until_succeeds(f"{SSH} hostname", timeout=120).strip()
+          hostname = client.wait_until_succeeds(f"{SSH} hostname", timeout=300).strip()
           assert hostname == "server", hostname
           assert packets_published() == 1, f"{packets_published()} identities published"
     '';

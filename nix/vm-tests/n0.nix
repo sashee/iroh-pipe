@@ -143,9 +143,10 @@ in
     import re
 
 
-    def start_n0():
-        relay.start()
-        dns.start()
+    def boot():
+        """Start every VM at once (sequential boots cost minutes under emulation),
+        then wait for the n0 stand-ins."""
+        start_all()
         relay.wait_for_unit("iroh-relay.service")
         relay.wait_for_open_port(443)
         dns.wait_for_unit("iroh-dns-server.service")

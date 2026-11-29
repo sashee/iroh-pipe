@@ -45,6 +45,7 @@ let
 in
 pkgs.testers.runNixOSTest {
   name = "iroh-pipe-unix";
+  imports = [ (import ./common.nix { inherit pkgs; }) ];
   nodes = n0.nodes // {
     server = {
       imports = [ n0.peer ];
@@ -95,9 +96,7 @@ pkgs.testers.runNixOSTest {
       import json
       import time
 
-      start_n0()
-      server.start()
-      client.start()
+      boot()
       server.wait_for_unit("backend.service")
       server.wait_for_unit("iroh-pipe-listen-unix.service")
 
@@ -120,7 +119,8 @@ pkgs.testers.runNixOSTest {
           return listener_log().count("Accepted connection from")
 
 
-      def wait_for_new_tunnel(old_pid, timeout=120):
+      # Timeouts sized for emulated (TCG) runs, where everything is ~8x slower.
+      def wait_for_new_tunnel(old_pid, timeout=300):
           deadline = time.monotonic() + timeout
           while True:
               state = client.succeed("systemctl is-active tunnel.service || true").strip()
@@ -131,7 +131,7 @@ pkgs.testers.runNixOSTest {
 
 
       with subtest("the tunnel unit turns active once connected, with its socket bound"):
-          client.wait_for_unit("tunnel.service", timeout=180)
+          client.wait_for_unit("tunnel.service", timeout=300)
           mode = client.succeed("stat -c %a ${localSocket}").strip()
           assert mode == "660", mode
 
@@ -148,7 +148,7 @@ pkgs.testers.runNixOSTest {
           old_backend = get()["pid"]
           server.systemctl("restart backend.service")
           server.wait_for_file("${backendSocket}")
-          new_backend = json.loads(client.wait_until_succeeds(f"{CURL} http://backend/", timeout=30))["pid"]
+          new_backend = json.loads(client.wait_until_succeeds(f"{CURL} http://backend/", timeout=90))["pid"]
           assert new_backend != old_backend
           assert main_pid(client, "tunnel.service") == tunnel_pid, "the tunnel restarted"
           assert main_pid(server, "iroh-pipe-listen-unix.service") == listener_pid, "the listener restarted"
@@ -179,7 +179,7 @@ pkgs.testers.runNixOSTest {
           server.wait_until_succeeds(
               "journalctl -u iroh-pipe-listen-unix.service "
               f"--since @{listener_since} -o cat --no-pager | grep -q ' lost: '",
-              timeout=90,
+              timeout=150,
           )
 
       with subtest("a second instance does not steal a live socket"):
@@ -191,7 +191,7 @@ pkgs.testers.runNixOSTest {
           tunnel_pid = main_pid(client, "tunnel.service")
           server.systemctl("stop iroh-pipe-listen-unix.service")
           # Wait for the successor to be running and dialing: started, not yet ready.
-          deadline = time.monotonic() + 30
+          deadline = time.monotonic() + 90
           while not (
               client.succeed("systemctl show -P SubState tunnel.service").strip() == "start"
               and main_pid(client, "tunnel.service") not in (0, tunnel_pid)
@@ -206,7 +206,7 @@ pkgs.testers.runNixOSTest {
           status, _ = client.execute("timeout 5 curl -s --unix-socket ${localSocket} http://backend/")
           assert status == 7, f"curl exited {status}"
           server.systemctl("start iroh-pipe-listen-unix.service")
-          client.wait_for_unit("tunnel.service", timeout=120)
+          client.wait_for_unit("tunnel.service", timeout=300)
           assert get()["path"] == "/"
 
       with subtest("stopping the dialer ends its connection cleanly"):
