@@ -1,0 +1,32 @@
+name: Nix with KVM
+description: >
+  Disk and Nix setup shared by every job that evaluates or builds this flake.
+  One place, so no two jobs can drift apart in how they run the same checks.
+
+runs:
+  using: composite
+  steps:
+    - name: Reclaim disk space
+      shell: bash
+      run: |
+        # The VM tests pull in NixOS closures and a Rust toolchain; the runner's
+        # guaranteed free space is small. Drop preinstalled toolchains this repo
+        # never uses. `|| true`: a path missing from the image is not fatal.
+        sudo rm -rf \
+          /usr/local/lib/android \
+          /usr/share/dotnet \
+          /opt/ghc \
+          /usr/local/.ghcup \
+          /usr/share/swift \
+          /opt/hostedtoolcache \
+          || true
+        df -h /
+
+    - name: Install Nix
+      uses: cachix/install-nix-action@a49548c11d9846ad46ecc0115273879b045f001c # v31.10.7
+      with:
+        # The VM tests need /dev/kvm; without it they would fall back to TCG,
+        # which is slow and breaks their timing windows.
+        enable_kvm: true
+        extra_nix_config: |
+          experimental-features = nix-command flakes

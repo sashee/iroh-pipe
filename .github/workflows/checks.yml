@@ -1,0 +1,83 @@
+name: Checks
+
+# Every check of the flake on x86_64-linux: the package build (which runs the
+# Rust unit, loopback and CLI tests) and the NixOS VM tests. Reusable, so CI and
+# the flake update gate on exactly the same thing: whatever a PR has to pass, an
+# unreviewed lock bump has to pass too.
+on:
+  workflow_call:
+    inputs:
+      flake-artifact:
+        description: >
+          Name of an artifact holding flake.nix and flake.lock to test in place of
+          the checked-out ones (the flake update's candidate). Empty: test the
+          checkout as is.
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  discover:
+    # The list of checks comes from the flake, never from this file: a check
+    # added there runs here with no change.
+    runs-on: ubuntu-latest
+    outputs:
+      checks: ${{ steps.list.outputs.checks }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          # This job evaluates incoming flake code; don't leave a token in .git.
+          persist-credentials: false
+
+      - name: Use candidate flake
+        if: inputs.flake-artifact != ''
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ inputs.flake-artifact }}
+          path: .
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@a49548c11d9846ad46ecc0115273879b045f001c # v31.10.7
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: List checks
+        id: list
+        run: |
+          checks=$(nix eval --json .#checks.x86_64-linux --apply builtins.attrNames)
+          echo "$checks"
+          test "$checks" != "[]" || { echo "no checks found; an empty matrix must not report green" >&2; exit 1; }
+          echo "checks=$checks" >> "$GITHUB_OUTPUT"
+
+  check:
+    # One leg per check, on its own runner: failures point straight at one check,
+    # and the VM tests do not compete with each other for CPU (their timing
+    # windows assume an otherwise idle machine).
+    name: ${{ matrix.check }}
+    needs: [discover]
+    strategy:
+      fail-fast: false
+      matrix:
+        check: ${{ fromJSON(needs.discover.outputs.checks) }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Use candidate flake
+        if: inputs.flake-artifact != ''
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ inputs.flake-artifact }}
+          path: .
+
+      - uses: ./.github/actions/nix
+
+      - name: Build ${{ matrix.check }}
+        run: nix build -L --no-link .#checks.x86_64-linux.${{ matrix.check }}
