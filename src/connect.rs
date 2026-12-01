@@ -2,7 +2,11 @@
 //! or one long-lived connection carrying a stream per local unix-socket client
 //! (`iroh-pipe-connect-unix`).
 use std::{
-    future::Future, io::ErrorKind, os::unix::fs::PermissionsExt, path::Path, time::Duration,
+    future::Future,
+    io::ErrorKind,
+    os::unix::fs::{FileTypeExt, PermissionsExt},
+    path::Path,
+    time::Duration,
 };
 
 use iroh::{Endpoint, EndpointAddr, endpoint::Connection};
@@ -51,21 +55,44 @@ pub async fn dial(endpoint: &Endpoint, addr: EndpointAddr, within: Duration) -> 
 ///
 /// A unix socket's file outlives the process that bound it, so an address
 /// already in use here is more often our own corpse -- a crash, a kill -9, a
-/// directory the service manager did not clean up -- than a live peer. The two
-/// are told apart by connecting to it: a refused connect means nothing is
-/// listening and the file is safe to remove, while a successful one means a
-/// second instance really is running and this one must not steal its socket.
+/// directory the service manager did not clean up -- than a live peer.
 pub async fn bind(path: &Path) -> Result<UnixListener> {
     match UnixListener::bind(path) {
         Err(e) if e.kind() == ErrorKind::AddrInUse => {
-            if UnixStream::connect(path).await.is_ok() {
-                bail_any!("{} is already served by a running instance", path.display());
-            }
-            std::fs::remove_file(path)
-                .with_std_context(|_| format!("failed to clear stale socket {}", path.display()))?;
+            clear_stale_socket(path).await?;
             finish_bind(UnixListener::bind(path), path)
         }
         result => finish_bind(result, path),
+    }
+}
+
+/// Remove `path` if, and only if, it is a socket nothing is listening on.
+///
+/// Anything else at the path is an error, not something to clear: a regular
+/// file or a symlink there means the path is misconfigured (and bind() reports
+/// every existing file as "in use"), and deleting it would make a typo destroy
+/// data. Only a *refused* connect proves a socket stale: a successful one means
+/// a second instance is running, and any other failure -- EAGAIN from a live
+/// listener with a full backlog, EACCES -- leaves the question open.
+async fn clear_stale_socket(path: &Path) -> Result<()> {
+    let metadata = std::fs::symlink_metadata(path)
+        .with_std_context(|_| format!("failed to inspect {}", path.display()))?;
+    if !metadata.file_type().is_socket() {
+        bail_any!(
+            "{} exists and is not a socket; refusing to replace it",
+            path.display()
+        );
+    }
+    match UnixStream::connect(path).await {
+        Ok(_) => bail_any!("{} is already served by a running instance", path.display()),
+        Err(e) if e.kind() == ErrorKind::ConnectionRefused => std::fs::remove_file(path)
+            .with_std_context(|_| format!("failed to clear stale socket {}", path.display())),
+        Err(e) => Err(e).with_std_context(|_| {
+            format!(
+                "{} is in use, and connecting to it to check whether it is stale failed",
+                path.display()
+            )
+        }),
     }
 }
 

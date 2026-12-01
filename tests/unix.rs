@@ -175,6 +175,18 @@ async fn bind_refuses_a_live_socket() {
 }
 
 #[tokio::test]
+async fn bind_never_replaces_something_that_is_not_a_socket() {
+    // A mistyped socket path pointing at a real file must fail, not delete the file.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("precious");
+    std::fs::write(&path, "keep me").unwrap();
+
+    let err = bind(&path).await.unwrap_err().to_string();
+    assert!(err.contains("not a socket"), "{err}");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "keep me");
+}
+
+#[tokio::test]
 async fn bind_reports_an_unusable_path() {
     let err = bind(Path::new("/nonexistent/dir/local.sock"))
         .await

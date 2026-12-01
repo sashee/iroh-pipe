@@ -31,17 +31,17 @@ use std::{
 };
 
 use iroh::{
+    Endpoint, EndpointAddr, SecretKey,
     address_lookup::{DnsAddressLookup, PkarrResolver},
     dns::DnsResolver,
-    endpoint::{presets, Builder, ConnectionError, Incoming},
+    endpoint::{Builder, ConnectionError, Incoming, presets},
     tls::CaTlsConfig,
-    Endpoint, EndpointAddr, SecretKey,
 };
 use iroh_tickets::endpoint::EndpointTicket;
-use n0_error::{bail_any, Result, StdResultExt};
+use n0_error::{Result, StdResultExt, bail_any};
 use tokio::{
     io::{AsyncRead, AsyncWrite},
-    signal::unix::{signal, SignalKind},
+    signal::unix::{SignalKind, signal},
 };
 use tokio_util::sync::CancellationToken;
 
@@ -72,7 +72,11 @@ fn parse_secret(hex: &str) -> Result<SecretKey> {
 /// systemd-exported `$CREDENTIALS_DIRECTORY/iroh-secret` (how the service gets
 /// it), then the `IROH_SECRET` environment variable (manual runs).
 pub fn load_secret(explicit: Option<PathBuf>) -> Result<SecretKey> {
-    secret_from(explicit, credentials_directory(), std::env::var("IROH_SECRET").ok())
+    secret_from(
+        explicit,
+        credentials_directory(),
+        std::env::var("IROH_SECRET").ok(),
+    )
 }
 
 /// [`load_secret`] with the environment passed in rather than read.
@@ -94,13 +98,17 @@ fn secret_from(
     }
     match env {
         Some(hex) => parse_secret(&hex),
-        None => bail_any!("no secret key: set $CREDENTIALS_DIRECTORY, pass a key file, or set IROH_SECRET"),
+        None => bail_any!(
+            "no secret key: set $CREDENTIALS_DIRECTORY, pass a key file, or set IROH_SECRET"
+        ),
     }
 }
 
 /// `$CREDENTIALS_DIRECTORY`, where systemd puts a unit's decrypted credentials.
 fn credentials_directory() -> Option<PathBuf> {
-    std::env::var("CREDENTIALS_DIRECTORY").ok().map(PathBuf::from)
+    std::env::var("CREDENTIALS_DIRECTORY")
+        .ok()
+        .map(PathBuf::from)
 }
 
 /// Load the ticket naming the endpoint to dial, trying in order: an explicit
@@ -115,7 +123,11 @@ fn credentials_directory() -> Option<PathBuf> {
 /// unreadable or malformed fails the service rather than leaving it dialing
 /// somewhere else.
 pub fn load_ticket(explicit: Option<String>) -> Result<EndpointTicket> {
-    ticket_from(explicit, credentials_directory(), std::env::var("IROH_TICKET").ok())
+    ticket_from(
+        explicit,
+        credentials_directory(),
+        std::env::var("IROH_TICKET").ok(),
+    )
 }
 
 /// [`load_ticket`] with the environment passed in rather than read.
@@ -135,7 +147,9 @@ fn ticket_from(
     }
     match env {
         Some(ticket) => parse_ticket(&ticket),
-        None => bail_any!("no ticket: set $CREDENTIALS_DIRECTORY, pass a ticket, or set IROH_TICKET"),
+        None => {
+            bail_any!("no ticket: set $CREDENTIALS_DIRECTORY, pass a ticket, or set IROH_TICKET")
+        }
     }
 }
 
@@ -214,7 +228,7 @@ pub async fn create_listener_endpoint(
 /// every dialer endpoint -- one per failsafe recheck, per operator session, per
 /// iroh-pipe-connect-unix (re)connect -- naming a key nobody will ever look up.
 ///
-/// The lookup list is a hand copy of `presets::N0` as of iroh 1.3.0, minus its
+/// The lookup list is a hand copy of `presets::N0` as of iroh 1.5.0, minus its
 /// `PkarrPublisher`; the listener takes the preset as-is. Nothing flags a
 /// divergence, so Cargo.toml pins iroh exactly: every bump is an edit there,
 /// and this list gets re-diffed against the new preset as part of it.
@@ -417,7 +431,7 @@ pub fn run(f: impl std::future::Future<Output = Result<()>>) -> ! {
 mod tests {
     use std::path::Path;
 
-    use iroh::{endpoint::ApplicationClose, RelayUrl};
+    use iroh::{RelayUrl, endpoint::ApplicationClose};
 
     use super::*;
 
@@ -508,7 +522,11 @@ mod tests {
         let explicit_file = write(dir.path(), "explicit", &hex(&explicit));
         let credentials = dir.path().join("credentials");
         std::fs::create_dir(&credentials).unwrap();
-        write(&credentials, SECRET_FILE, &format!("{}\n", hex(&credential)));
+        write(
+            &credentials,
+            SECRET_FILE,
+            &format!("{}\n", hex(&credential)),
+        );
 
         let pick = |explicit: bool, credential: bool| {
             secret_from(
@@ -546,7 +564,8 @@ mod tests {
     #[test]
     fn ticket_sources_apply_in_priority_order() {
         let dir = tempfile::tempdir().unwrap();
-        let (explicit, credential, env) = (id_ticket(&key(1)), id_ticket(&key(2)), id_ticket(&key(3)));
+        let (explicit, credential, env) =
+            (id_ticket(&key(1)), id_ticket(&key(2)), id_ticket(&key(3)));
         write(dir.path(), TICKET_FILE, &format!("{credential}\n"));
 
         let pick = |explicit_set: bool, credential_set: bool| {
@@ -591,7 +610,9 @@ mod tests {
     }
 
     fn receive(socket: &UnixDatagram) -> Vec<u8> {
-        socket.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        socket
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
         let mut buf = [0u8; 256];
         let n = socket.recv(&mut buf).unwrap();
         buf[..n].to_vec()

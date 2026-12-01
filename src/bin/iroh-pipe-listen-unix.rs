@@ -9,11 +9,11 @@
 use std::path::PathBuf;
 
 use iroh_pipe::{
-    create_listener_endpoint, listen::serve_unix, load_secret, short_ticket, shutdown_signal, ALPN,
-    ONLINE_TIMEOUT,
+    ALPN, ONLINE_TIMEOUT, create_listener_endpoint, listen::serve_unix, load_secret, short_ticket,
+    shutdown_signal,
 };
 use iroh_tickets::endpoint::EndpointTicket;
-use n0_error::{bail_any, Result};
+use n0_error::{Result, bail_any};
 use tokio::time::timeout;
 
 fn main() -> ! {
@@ -39,7 +39,10 @@ async fn listen() -> Result<()> {
     let ticket = EndpointTicket::new(addr);
 
     // tickets go to stderr so they don't interfere with any data on stdout
-    eprintln!("Forwarding incoming requests to '{}'.", socket_path.display());
+    eprintln!(
+        "Forwarding incoming requests to '{}'.",
+        socket_path.display()
+    );
     eprintln!("To connect, use e.g.:");
     eprintln!("iroh-pipe-connect-unix <local-socket> {ticket}");
     eprintln!("or:\niroh-pipe-connect-unix <local-socket> {short}");
