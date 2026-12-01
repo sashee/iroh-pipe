@@ -58,10 +58,16 @@ pkgs.testers.runNixOSTest {
       pubkey = client.succeed("cat /root/.ssh/id_ed25519.pub").strip()
       server.succeed(f"install -d -m 0700 /root/.ssh && echo '{pubkey}' > /root/.ssh/authorized_keys")
 
-      SSH = (
-          "ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "
-          f"-o ProxyCommand='iroh-pipe-connect {ticket}' root@via-iroh"
+      SSH_OPTS = (
+          "-o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "
+          f"-o ProxyCommand='iroh-pipe-connect {ticket}'"
       )
+      # -n, because stdin would otherwise be the driver's console. The driver writes its
+      # exit-status query there as soon as the command's stdout closes, and ssh closes
+      # stdout on the remote's EOF but reads stdin until the channel closes -- so it can
+      # swallow the query and leave the driver waiting until the global timeout. Only the
+      # upload below feeds the remote, from a file.
+      SSH = f"ssh -n {SSH_OPTS} root@via-iroh"
 
 
       # Timeouts sized for emulated (TCG) runs, where everything is ~8x slower.
@@ -91,7 +97,7 @@ pkgs.testers.runNixOSTest {
 
       with subtest("bulk data crosses intact in both directions"):
           client.succeed("head -c 16M /dev/urandom > /tmp/up")
-          client.succeed(f"{SSH} 'cat > /tmp/up' < /tmp/up")
+          client.succeed(f"ssh {SSH_OPTS} root@via-iroh 'cat > /tmp/up' < /tmp/up")
           server.succeed("head -c 16M /dev/urandom > /tmp/down")
           client.succeed(f"{SSH} 'cat /tmp/down' > /tmp/down")
           for blob in ["/tmp/up", "/tmp/down"]:
