@@ -1,4 +1,8 @@
-{ lib, rustPlatform }:
+{
+  lib,
+  rustPlatform,
+  cacert,
+}:
 
 let
   # Cargo.toml is the single source of truth for name, version and description.
@@ -16,6 +20,11 @@ rustPlatform.buildRustPackage {
   ];
 
   cargoLock.lockFile = ./Cargo.lock;
+
+  # tests/proxy_command.rs runs iroh-pipe-connect itself, whose endpoint takes its
+  # TLS roots from the system trust store and will not start without one. cacert's
+  # setup hook points SSL_CERT_FILE at its bundle.
+  nativeCheckInputs = [ cacert ];
 
   meta = {
     inherit (cargoPackage) description;
