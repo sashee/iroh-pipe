@@ -6,7 +6,7 @@ use std::str::FromStr;
 
 use iroh_pipe::{connect::pipe, create_dialer_endpoint};
 use iroh_tickets::endpoint::EndpointTicket;
-use n0_error::{bail_any, Result, StdResultExt};
+use n0_error::{Result, StdResultExt, bail_any};
 use tokio::io::AsyncWriteExt;
 
 fn main() -> ! {

@@ -7,10 +7,11 @@
 use std::net::ToSocketAddrs;
 
 use iroh_pipe::{
-    create_listener_endpoint, listen::serve_tcp, load_secret, short_ticket, ALPN, ONLINE_TIMEOUT,
+    ALPN, ONLINE_TIMEOUT, create_listener_endpoint, listen::serve_tcp, load_secret, short_ticket,
+    shutdown_signal,
 };
 use iroh_tickets::endpoint::EndpointTicket;
-use n0_error::{bail_any, Result};
+use n0_error::{Result, bail_any};
 use tokio::time::timeout;
 
 fn main() -> ! {
@@ -44,10 +45,8 @@ async fn listen() -> Result<()> {
     eprintln!("iroh-pipe-connect {ticket}");
     eprintln!("or:\niroh-pipe-connect {short}");
 
-    serve_tcp(&endpoint, addrs, async {
-        let _ = tokio::signal::ctrl_c().await;
-        eprintln!("got ctrl-c, exiting");
-    })
-    .await;
+    // SIGTERM as well as ctrl-c: `systemctl stop` sends the former, and without a
+    // handler for it the process dies before serve_tcp can close the endpoint.
+    serve_tcp(&endpoint, addrs, shutdown_signal()).await;
     Ok(())
 }

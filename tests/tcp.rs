@@ -1,11 +1,11 @@
 //! `iroh-pipe-listen-tcp`'s serve loop and `iroh-pipe-connect`'s pipe, over loopback.
 mod common;
 
-use std::{io::Cursor, net::SocketAddr};
+use std::{io::Cursor, net::SocketAddr, time::Duration};
 
 use common::*;
 use iroh::EndpointAddr;
-use iroh_pipe::{ALPN, connect::pipe, listen::serve_tcp};
+use iroh_pipe::{ALPN, closed_normally, connect::pipe, listen::serve_tcp};
 use tokio::{io::AsyncReadExt, net::TcpListener};
 
 async fn serve_tcp_to(target: SocketAddr) -> Serving {
@@ -112,6 +112,29 @@ async fn listener_keeps_serving_after_junk() {
     let (out, piped) = pipe_through(serving.addr.clone(), b"still there?".to_vec()).await;
     piped.unwrap();
     assert_eq!(out, b"still there?");
+}
+
+#[tokio::test]
+async fn shutdown_closes_dialers_promptly() {
+    let (target, _echo) = tcp_echo().await;
+    let mut serving = serve_tcp_to(target).await;
+    let dialer = dialer().await;
+    let connection = dialer.connect(serving.addr.clone(), ALPN).await.unwrap();
+    // A finished session: the listener now holds the connection, waiting for the dialer.
+    assert_eq!(
+        within(stream_round_trip(&connection, b"hi"))
+            .await
+            .as_deref(),
+        Some(&b"hi"[..])
+    );
+
+    serving.stop();
+    // Well inside the idle timeout: the listener said goodbye.
+    let reason = tokio::time::timeout(Duration::from_secs(5), connection.closed())
+        .await
+        .expect("the dialer only learned of the shutdown from its idle timeout");
+    assert!(closed_normally(&reason), "abnormal close: {reason}");
+    within(serving.task).await.unwrap();
 }
 
 #[tokio::test]

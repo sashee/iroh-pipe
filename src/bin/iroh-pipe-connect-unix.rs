@@ -28,10 +28,11 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use iroh_pipe::{
+    ONLINE_TIMEOUT,
     connect::{bind, dial, serve_local},
-    create_dialer_endpoint, load_ticket, notify, shutdown_signal, ONLINE_TIMEOUT,
+    create_dialer_endpoint, load_ticket, notify, shutdown_signal,
 };
-use n0_error::{bail_any, Result};
+use n0_error::{Result, bail_any};
 use tokio::time::timeout;
 
 /// How long the one dial may take before this process gives up and exits.

@@ -17,7 +17,8 @@ use tokio::{pin, select};
 use crate::{HANDSHAKE, closed_normally, describe_incoming, forward_bidi};
 
 /// Forward each incoming connection's first bidi stream to a new TCP connection
-/// to `target`, until `shutdown` resolves or the endpoint stops accepting.
+/// to `target`, until `shutdown` resolves or the endpoint stops accepting. Then
+/// close the endpoint.
 ///
 /// One stream per connection, as dumbpipe's `listen-tcp` does: the dialing side
 /// (`iroh-pipe-connect`, stock dumbpipe) opens a connection per session.
@@ -30,7 +31,10 @@ pub async fn serve_tcp(endpoint: &Endpoint, target: Vec<SocketAddr>, shutdown: i
             }
         }
     })
-    .await
+    .await;
+    // As in serve_unix: without the CONNECTION_CLOSE a dialer mid-session (an
+    // ssh ProxyCommand) would hang until its idle timeout instead of ending now.
+    endpoint.close().await;
 }
 
 /// Forward every bidi stream of every incoming connection to a fresh connection

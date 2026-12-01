@@ -35,8 +35,9 @@
         }
       );
 
-      # The package's own build runs the Rust tests (unit, loopback, CLI); the VM tests boot
-      # NixOS machines, so they are only wired up where NixOS tests run with KVM.
+      # The package's own build runs the Rust tests (unit, loopback, CLI); fmt and clippy
+      # gate style and lints; the VM tests boot NixOS machines, so they are only wired up
+      # where NixOS tests run with KVM.
       checks = forAllSystems (
         pkgs:
         let
@@ -45,6 +46,7 @@
           vmTests = import ./nix/vm-tests { inherit pkgs iroh-pipe; };
         in
         { inherit iroh-pipe; }
+        // import ./nix/lint.nix { inherit pkgs iroh-pipe; }
         // lib.optionalAttrs (lib.elem system vmSystems) (
           lib.mapAttrs' (name: test: lib.nameValuePair "vm-${name}" test) vmTests
         )
