@@ -35,21 +35,38 @@
         }
       );
 
-      # The package's own build runs the Rust tests (unit, loopback, CLI); fmt and clippy
-      # gate style and lints; the VM tests boot NixOS machines, so they are only wired up
-      # where NixOS tests run with KVM.
+      # The checks that say whether iroh-pipe works, built with the given package set: the
+      # package, whose build runs the Rust tests (unit, loopback, CLI), and the NixOS VM tests
+      # (`vm-*`, for the systems in vmSystems). For a consumer that builds iroh-pipe with its
+      # own nixpkgs (overlays.default, or package.nix directly) and so has to test it with that
+      # nixpkgs too: `checks` below pins them to this flake's lock.
+      #
+      # fmt and clippy are left out. They judge the source, which is the same whichever
+      # nixpkgs builds it, and a toolchain bump that adds a lint is no reason to fail a
+      # consumer's update.
+      lib.checksFor =
+        pkgs:
+        let
+          iroh-pipe = irohPipeFor pkgs;
+        in
+        { inherit iroh-pipe; }
+        // lib.mapAttrs' (name: test: lib.nameValuePair "vm-${name}" test) (
+          import ./nix/vm-tests { inherit pkgs iroh-pipe; }
+        );
+
+      # checksFor plus the style and lint gates. The VM tests boot NixOS machines, so they
+      # are only wired up where NixOS tests run.
       checks = forAllSystems (
         pkgs:
         let
           inherit (pkgs.stdenv.hostPlatform) system;
-          iroh-pipe = self.packages.${system}.iroh-pipe;
-          vmTests = import ./nix/vm-tests { inherit pkgs iroh-pipe; };
+          works = self.lib.checksFor pkgs;
         in
-        { inherit iroh-pipe; }
-        // import ./nix/lint.nix { inherit pkgs iroh-pipe; }
-        // lib.optionalAttrs (lib.elem system vmSystems) (
-          lib.mapAttrs' (name: test: lib.nameValuePair "vm-${name}" test) vmTests
-        )
+        (if lib.elem system vmSystems then works else { inherit (works) iroh-pipe; })
+        // import ./nix/lint.nix {
+          inherit pkgs;
+          inherit (works) iroh-pipe;
+        }
       );
 
       devShells = forAllSystems (pkgs: {
