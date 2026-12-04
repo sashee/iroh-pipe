@@ -93,7 +93,10 @@ in
               bind_addr = "127.0.0.1"
               default_soa = "${discoveryDomain} hostmaster.${discoveryDomain} 0 10800 3600 604800 3600"
               default_ttl = 1
-              origins = ["${discoveryDomain}."]
+              # "." as well, like upstream's configs: the static records are served
+              # from a zone rooted at ".", which hickory >= 0.26 refuses to create
+              # without a SOA there. dnsmasq only forwards ${discoveryDomain} anyway.
+              origins = ["${discoveryDomain}.", "."]
               rr_a = "${config.networking.primaryIPAddress}"
               rr_ns = "${discoveryDomain}."
 
