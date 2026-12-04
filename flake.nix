@@ -1,7 +1,7 @@
 {
   description = "iroh-pipe: a minimal dumbpipe-compatible pipe over iroh";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
   outputs =
     { self, nixpkgs }:
